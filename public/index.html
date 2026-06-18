@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>⛏️ Minero Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0d0d;
+      --surface: #161616;
+      --surface2: #1e1e1e;
+      --border: #2a2a2a;
+      --text: #e8e8e8;
+      --muted: #666;
+      --green: #22c55e;
+      --yellow: #eab308;
+      --red: #ef4444;
+      --blue: #3b82f6;
+      --orange: #f97316;
+      --gold: #f59e0b;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      min-height: 100vh;
+      padding: 0 0 40px;
+    }
+
+    /* ── Header ── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 18px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    header h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; }
+    header h1 span { color: var(--gold); }
+    #status-bar { font-size: 0.78rem; color: var(--muted); display: flex; align-items: center; gap: 10px; }
+    #refresh-btn {
+      background: none; border: 1px solid var(--border); color: var(--muted);
+      padding: 4px 12px; border-radius: 6px; cursor: pointer; font-size: 0.78rem;
+      transition: border-color 0.2s, color 0.2s;
+    }
+    #refresh-btn:hover { border-color: var(--text); color: var(--text); }
+    #dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+    #dot.ok { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    #dot.error { background: var(--red); }
+
+    /* ── Layout ── */
+    main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 0; }
+    section { margin-bottom: 28px; }
+    h2 { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+         color: var(--muted); margin-bottom: 14px; }
+
+    .grid { display: grid; gap: 14px; }
+    .grid-miners { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+    .grid-pool   { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+    .grid-odds   { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+    .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .card-title { font-size: 0.95rem; font-weight: 600; }
+    .badge {
+      font-size: 0.7rem; font-weight: 600; padding: 3px 8px; border-radius: 20px;
+      letter-spacing: 0.04em;
+    }
+    .badge-ok     { background: rgba(34,197,94,0.15);  color: var(--green); }
+    .badge-warn   { background: rgba(234,179,8,0.15);  color: var(--yellow); }
+    .badge-crit   { background: rgba(239,68,68,0.15);  color: var(--red); }
+    .badge-off    { background: rgba(255,255,255,0.06); color: var(--muted); }
+
+    .stat-row { display: flex; justify-content: space-between; align-items: center;
+                padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-label { font-size: 0.78rem; color: var(--muted); }
+    .stat-value { font-size: 0.88rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .stat-value.big { font-size: 1.3rem; font-weight: 700; color: var(--green); }
+    .stat-value.warn { color: var(--yellow); }
+    .stat-value.crit { color: var(--red); }
+
+    /* Progress bar (block progress) */
+    .progress-wrap { margin-top: 10px; }
+    .progress-label { font-size: 0.72rem; color: var(--muted); margin-bottom: 5px;
+                      display: flex; justify-content: space-between; }
+    .progress-bar { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--blue), var(--green));
+                     border-radius: 3px; transition: width 0.4s; }
+
+    /* Odds card special */
+    .odds-highlight { text-align: center; padding: 10px 0 6px; }
+    .odds-num { font-size: 2rem; font-weight: 800; color: var(--gold); }
+    .odds-sub { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+
+    /* Worker list */
+    .worker-list { margin-top: 10px; }
+    .worker-row { display: flex; justify-content: space-between; font-size: 0.78rem;
+                  padding: 4px 0; color: var(--muted); }
+    .worker-row span:last-child { color: var(--text); }
+
+    /* Offline state */
+    .offline-msg { color: var(--red); font-size: 0.85rem; padding: 8px 0; }
+
+    /* Auth screen */
+    #auth-screen {
+      display: none; position: fixed; inset: 0; background: var(--bg);
+      align-items: center; justify-content: center; z-index: 100;
+    }
+    #auth-screen.visible { display: flex; }
+    .auth-box { background: var(--surface); border: 1px solid var(--border);
+                border-radius: 14px; padding: 32px 28px; width: 320px; }
+    .auth-box h2 { font-size: 1rem; margin-bottom: 18px; }
+    .auth-box input {
+      width: 100%; background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); padding: 10px 12px; border-radius: 8px; font-size: 0.9rem;
+      margin-bottom: 12px;
+    }
+    .auth-box button {
+      width: 100%; background: var(--blue); color: #fff; border: none;
+      padding: 10px; border-radius: 8px; font-size: 0.9rem; cursor: pointer; font-weight: 600;
+    }
+    .auth-error { color: var(--red); font-size: 0.78rem; margin-top: 6px; display: none; }
+
+    /* Spinner */
+    #loading { text-align: center; padding: 80px 20px; color: var(--muted); }
+    .spin { display: inline-block; width: 24px; height: 24px; border: 2px solid var(--border);
+            border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite;
+            margin-bottom: 12px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 500px) {
+      header { padding: 14px 16px; }
+      main { padding: 16px 14px 0; }
+      .card { padding: 14px 16px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Auth -->
+<div id="auth-screen">
+  <div class="auth-box">
+    <h2>🔐 Acceso al dashboard</h2>
+    <input id="pwd-input" type="password" placeholder="Contraseña" />
+    <button onclick="submitAuth()">Entrar</button>
+    <div class="auth-error" id="auth-error">Contraseña incorrecta.</div>
+  </div>
+</div>
+
+<!-- Header -->
+<header>
+  <h1>⛏️ <span>Minero</span> Dashboard</h1>
+  <div id="status-bar">
+    <span id="dot"></span>
+    <span id="last-update">Cargando...</span>
+    <button id="refresh-btn" onclick="load()">↻ Actualizar</button>
+  </div>
+</header>
+
+<main>
+  <div id="loading"><div class="spin"></div><br/>Consultando mineros...</div>
+  <div id="content" style="display:none">
+
+    <!-- Miners -->
+    <section id="miners-section">
+      <h2>Equipos</h2>
+      <div class="grid grid-miners" id="miners-grid"></div>
+    </section>
+
+    <!-- Pool -->
+    <section id="pool-section">
+      <h2>Pool · solo.ckpool.org</h2>
+      <div class="grid grid-pool" id="pool-grid"></div>
+    </section>
+
+    <!-- Odds -->
+    <section id="odds-section">
+      <h2>🎰 Probabilidad de bloque</h2>
+      <div class="grid grid-odds" id="odds-grid"></div>
+    </section>
+
+  </div>
+</main>
+
+<script>
+  let token = localStorage.getItem("miner_token") || "";
+  let refreshTimer = null;
+  const REFRESH_SECS = 30;
+
+  // ── Auth ──
+  function submitAuth() {
+    token = document.getElementById("pwd-input").value.trim();
+    localStorage.setItem("miner_token", token);
+    document.getElementById("auth-screen").classList.remove("visible");
+    load();
+  }
+  document.getElementById("pwd-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submitAuth();
+  });
+
+  // ── Fetch ──
+  async function load() {
+    clearTimeout(refreshTimer);
+    setDot("loading");
+    try {
+      const url = "/api/status" + (token ? `?token=${encodeURIComponent(token)}` : "");
+      const res = await fetch(url);
+      if (res.status === 401) {
+        document.getElementById("auth-screen").classList.add("visible");
+        return;
+      }
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      render(data);
+      setDot("ok");
+      document.getElementById("last-update").textContent =
+        "Actualizado " + new Date().toLocaleTimeString("es-CO");
+      document.getElementById("loading").style.display = "none";
+      document.getElementById("content").style.display = "block";
+    } catch (e) {
+      setDot("error");
+      document.getElementById("last-update").textContent = "Error: " + e.message;
+    }
+    refreshTimer = setTimeout(load, REFRESH_SECS * 1000);
+  }
+
+  function setDot(state) {
+    const d = document.getElementById("dot");
+    d.className = state === "ok" ? "ok" : state === "error" ? "error" : "";
+  }
+
+  // ── Render ──
+  function render(d) {
+    renderMiners(d.miners, d.cfg);
+    renderPool(d.pool, d.netDiffFmt);
+    renderOdds(d.odds, d.netDiffFmt);
+  }
+
+  function renderMiners(miners, cfg) {
+    const grid = document.getElementById("miners-grid");
+    if (!miners || miners.length === 0) {
+      document.getElementById("miners-section").style.display = "none";
+      return;
+    }
+    grid.innerHTML = miners.map((m) => {
+      if (!m.online) return `
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">${esc(m.name)}</span>
+            <span class="badge badge-off">Sin conexión</span>
+          </div>
+          <p class="offline-msg">No responde · ${esc(m.error || "—")}</p>
+        </div>`;
+
+      const { badge, cls } = tempBadge(m.tempLevel);
+      return `
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">${esc(m.name)}</span>
+            <span class="badge ${badge}">${m.temp}°C</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Modelo</span>
+            <span class="stat-value">${esc(m.model)}</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Hashrate</span>
+            <span class="stat-value big">${esc(fmtHR(m.hashHps))}</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Temperatura chip</span>
+            <span class="stat-value ${cls}">${m.temp}°C</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Temp. VR</span>
+            <span class="stat-value">${m.vrTemp}°C</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Potencia</span>
+            <span class="stat-value">${m.power.toFixed(0)} W</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Ventilador</span>
+            <span class="stat-value">${m.fanrpm.toLocaleString()} rpm</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Mejor share</span>
+            <span class="stat-value">${esc(m.bestDiff)}</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Uptime</span>
+            <span class="stat-value">${esc(m.uptimeFmt || "—")}</span>
+          </div>
+        </div>`;
+    }).join("");
+  }
+
+  function renderPool(pool, netDiffFmt) {
+    const grid = document.getElementById("pool-grid");
+    if (!pool || !pool.online) {
+      grid.innerHTML = `<div class="card"><p class="offline-msg">Sin datos del pool todavía.</p></div>`;
+      return;
+    }
+    const minsAgo = isFinite(pool.minutesSinceShare)
+      ? `hace ${Math.round(pool.minutesSinceShare)} min` : "—";
+    const pctRaw = pool.blockProgress;
+    const pct = pctRaw != null ? pctRaw.toExponential(2) : null;
+    const pctBar = pctRaw != null ? Math.min(pctRaw * 1e6, 100) : 0; // scale for visibility
+
+    const workers = (pool.workers || []).map((w) =>
+      `<div class="worker-row"><span>${esc(w.name)}</span><span>${esc(fmtHR(w.hashHps))}</span></div>`
+    ).join("");
+
+    grid.innerHTML = `
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Hashrate</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Últimos 5 min</span>
+          <span class="stat-value big">${esc(pool.hashHps5mFmt)}</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Último día</span>
+          <span class="stat-value">${esc(pool.hashHps1dFmt)}</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Workers activos</span>
+          <span class="stat-value">${pool.workerCount}</span>
+        </div>
+        ${workers ? `<div class="worker-list">${workers}</div>` : ""}
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Shares</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Total enviadas</span>
+          <span class="stat-value">${(pool.shares||0).toLocaleString("es-CO")}</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Mejor share histórica</span>
+          <span class="stat-value" style="color:var(--gold)">${esc(pool.bestEverFmt)}</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Última share</span>
+          <span class="stat-value">${minsAgo}</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Dificultad de red</span>
+          <span class="stat-value">${netDiffFmt || "—"}</span>
+        </div>
+        ${pct != null ? `
+        <div class="progress-wrap">
+          <div class="progress-label">
+            <span>Progreso a un bloque</span>
+            <span>${pct}%</span>
+          </div>
+          <div class="progress-bar">
+            <div class="progress-fill" style="width:${pctBar}%"></div>
+          </div>
+        </div>` : ""}
+      </div>`;
+  }
+
+  function renderOdds(odds, netDiffFmt) {
+    const grid = document.getElementById("odds-grid");
+    if (!odds) {
+      grid.innerHTML = `<div class="card"><p class="offline-msg">Sin datos suficientes para calcular.</p></div>`;
+      return;
+    }
+    const years = Math.round(odds.years).toLocaleString("es-CO");
+    const oneIn = (odds.oneInDays || 0).toLocaleString("es-CO");
+    const pctDay = (odds.perDay * 100).toExponential(2);
+
+    grid.innerHTML = `
+      <div class="card">
+        <div class="odds-highlight">
+          <div class="odds-num">1 / ${oneIn}</div>
+          <div class="odds-sub">probabilidad de bloque por día</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="stat-row">
+          <span class="stat-label">Promedio estadístico</span>
+          <span class="stat-value">~${years} años</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">% chance por día</span>
+          <span class="stat-value">${pctDay}%</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Premio estimado</span>
+          <span class="stat-value" style="color:var(--gold)">~3.125 BTC 🍀</span>
+        </div>
+      </div>`;
+  }
+
+  // ── Helpers ──
+  function esc(s) {
+    if (s == null) return "—";
+    return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  }
+
+  function fmtHR(hps) {
+    if (!hps || hps <= 0) return "0 H/s";
+    const units = ["H/s","KH/s","MH/s","GH/s","TH/s","PH/s"];
+    let i = 0, v = hps;
+    while (v >= 1000 && i < units.length - 1) { v /= 1000; i++; }
+    return `${v.toFixed(2)} ${units[i]}`;
+  }
+
+  function tempBadge(level) {
+    if (level === "critical") return { badge: "badge-crit", cls: "crit" };
+    if (level === "warn")     return { badge: "badge-warn", cls: "warn" };
+    if (level === "offline")  return { badge: "badge-off",  cls: "" };
+    return { badge: "badge-ok", cls: "" };
+  }
+
+  // ── Boot ──
+  load();
+</script>
+</body>
+</html>
